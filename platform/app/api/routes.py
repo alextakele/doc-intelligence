@@ -22,6 +22,7 @@ from app.db import read_connection, transaction
 from app.security import Principal, current_principal, not_found, require_reviewer
 from app.services import cases as case_service
 from app.services import documents as document_service
+from app.services import extraction as extraction_service
 from app.services import processing as processing_service
 from app.services import review as review_service
 from app.storage import UnsupportedFile, storage
@@ -161,6 +162,31 @@ async def upload_document(
                 status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
                 detail={"code": "unsupported_file", "message": str(exc)},
             )
+
+        # Automated extraction: only possible for a PDF with an embedded
+        # text layer (see app/pipeline/extract.py). No OCR engine or vision
+        # model is configured, so an image upload is honestly reported as
+        # requiring manual field entry rather than silently skipped.
+        if result["detected_mime"] == "application/pdf":
+            result["auto_extraction"] = extraction_service.auto_extract_pdf(
+                conn,
+                organization_id=principal.organization_id,
+                case_id=case_id,
+                document_version_id=result["version_id"],
+                data=data,
+                user_id=principal.user_id,
+            )
+        else:
+            result["auto_extraction"] = {
+                "has_text_layer": False,
+                "fields_found": 0,
+                "note": (
+                    "Automated extraction is not available for image uploads "
+                    "yet — no OCR engine or vision model is configured. "
+                    "Fields must be entered manually for this document."
+                ),
+            }
+
         case_service.set_status(
             conn,
             organization_id=principal.organization_id,
