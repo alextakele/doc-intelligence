@@ -1,7 +1,6 @@
 import { Router } from 'express';
 import * as caseController from '../controllers/case.controller.js';
-import { authenticate, authorize } from '../middleware/auth.middleware.js';
-import { UserRole } from '../types/index.js';
+import { authenticate } from '../middleware/auth.middleware.js';
 
 const router = Router();
 

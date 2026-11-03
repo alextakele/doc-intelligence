@@ -14,6 +14,9 @@
     "declaration": true,
     "declarationMap": true,
     "sourceMap": true,
+    // Never emit a partial build: a failing tsc previously still wrote
+    // dist/, leaving a stale artifact that looked deployable.
+    "noEmitOnError": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "noImplicitReturns": true,

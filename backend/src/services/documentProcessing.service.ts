@@ -16,16 +16,18 @@ const apiKey = getApiKey();
 const ai = apiKey ? new GoogleGenAI({ apiKey }) : null;
 
 export interface OCRResult {
-  fullName?: string;
-  firstName?: string;
-  lastName?: string;
-  dob?: string;
-  idNumber?: string;
-  nationality?: string;
-  expiryDate?: string;
-  gender?: string;
-  placeOfBirth?: string;
-  documentType?: string;
+  // null means "looked for it, not found", which the callers rely on and
+  // which survives JSON serialisation; undefined would be dropped.
+  fullName?: string | null;
+  firstName?: string | null;
+  lastName?: string | null;
+  dob?: string | null;
+  idNumber?: string | null;
+  nationality?: string | null;
+  expiryDate?: string | null;
+  gender?: string | null;
+  placeOfBirth?: string | null;
+  documentType?: string | null;
   confidence?: number;
 }
 

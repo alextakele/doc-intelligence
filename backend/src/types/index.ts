@@ -74,6 +74,8 @@ export interface User {
   id: string;
   role: UserRole;
   email: string;
+  /** Present in the database (database/schema.sql: users.full_name). */
+  full_name: string;
   password_hash: string;
   is_verified: boolean;
   is_active: boolean;
@@ -214,7 +216,7 @@ export interface RegisterRequest {
 
 export interface AuthResponse {
   user: Omit<User, 'password_hash'>;
-  profile?: UserProfile;
+  profile?: UserProfile | null;
   access_token: string;
   refresh_token: string;
 }
