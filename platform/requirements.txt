@@ -18,3 +18,7 @@ rapidfuzz==3.10.1
 # celery[redis]          background OCR/model jobs
 # boto3 / minio          S3-compatible document storage
 # pytesseract, Pillow    OCR baseline (Amharic + English)
+
+# Added for the API service (all already present in the environment):
+PyJWT==2.9.0
+psycopg2-binary==2.9.11

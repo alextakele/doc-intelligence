@@ -74,8 +74,13 @@ export interface User {
   id: string;
   role: UserRole;
   email: string;
-  /** Present in the database (database/schema.sql: users.full_name). */
-  full_name: string;
+  /**
+   * Declared in database/schema.sql:18 but ABSENT from the live `users`
+   * table, so this is undefined at runtime. Display names come from
+   * user_profiles.first_name/last_name. Optional until the schema drift is
+   * resolved one way or the other.
+   */
+  full_name?: string;
   password_hash: string;
   is_verified: boolean;
   is_active: boolean;

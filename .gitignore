@@ -48,3 +48,6 @@ backend/uploads/
 # control because it contains a live Gemini API key and test-account
 # passwords. NOTE: this means _archive/ is NOT recoverable from git.
 _archive/
+
+# Stored document originals. May contain personal data; never commit.
+var/
