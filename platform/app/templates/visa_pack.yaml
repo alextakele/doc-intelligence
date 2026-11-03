@@ -1,0 +1,117 @@
+# Visa / study-abroad application pack — the first workflow.
+#
+# Document set and rules are a STARTING POINT drafted from the plan, not
+# validated requirements. Build Rule #3: do not invent customer rules.
+# Every entry here must be confirmed with a pilot consultancy before it is
+# presented as correct, and adjusted from what their real files contain.
+
+id: visa-pack
+version: 1
+name: Visa / Study-Abroad Application Pack
+description: >-
+  Completeness and cross-document consistency review for a visa or
+  study-abroad application file before submission.
+
+documents:
+  - id: passport
+    label: Passport
+    required: true
+    description: Biographic data page.
+    fields:
+      - { id: full_name,       label: Full name,        type: name,   calendar: auto }
+      - { id: date_of_birth,   label: Date of birth,    type: date,   calendar: gregorian }
+      - { id: passport_number, label: Passport number,  type: string }
+      - { id: expiry_date,     label: Expiry date,      type: date,   calendar: gregorian }
+      - { id: issue_date,      label: Issue date,       type: date,   calendar: gregorian, required: false }
+
+  - id: academic_transcript
+    label: Academic transcript
+    required: true
+    description: Official transcript from the issuing institution.
+    fields:
+      - { id: full_name,    label: Student name,  type: name }
+      - { id: institution,  label: Institution,   type: string }
+      - { id: award_date,   label: Date awarded,  type: date, calendar: ethiopic }
+
+  - id: bank_statement
+    label: Bank statement
+    required: true
+    description: Proof of funds covering the required period.
+    fields:
+      - { id: account_holder, label: Account holder, type: name }
+      - { id: closing_balance, label: Closing balance, type: number }
+      - { id: period_start,   label: Statement period start, type: date, calendar: gregorian }
+      - { id: period_end,     label: Statement period end,   type: date, calendar: gregorian }
+
+  - id: admission_letter
+    label: Admission / offer letter
+    required: true
+    fields:
+      - { id: full_name,   label: Applicant name, type: name }
+      - { id: institution, label: Institution,    type: string }
+      - { id: start_date,  label: Programme start date, type: date, calendar: gregorian }
+
+  - id: national_id
+    label: National ID (Fayda or kebele)
+    required: false
+    fields:
+      - { id: full_name,     label: Full name,     type: name }
+      - { id: date_of_birth, label: Date of birth, type: date, calendar: ethiopic }
+
+rules:
+  - id: VP-001
+    type: required_documents
+    version: 1
+    severity: high
+    description: Every document the pack requires must be present and readable.
+
+  - id: VP-002
+    type: required_fields
+    version: 1
+    severity: medium
+    description: Required fields must be extracted from each supplied document.
+
+  - id: VP-003
+    type: cross_document_match
+    version: 1
+    severity: high
+    field: full_name
+    documents: [passport, academic_transcript, admission_letter, national_id]
+    match_threshold: 85.0
+    description: >-
+      The applicant's name should be consistent across documents, allowing
+      for Amharic/Latin transliteration and spelling variation.
+
+  - id: VP-004
+    type: cross_document_match
+    version: 1
+    severity: high
+    field: date_of_birth
+    documents: [passport, national_id]
+    description: Date of birth should agree between identity documents.
+
+  - id: VP-005
+    type: cross_document_match
+    version: 1
+    severity: medium
+    field: institution
+    documents: [academic_transcript, admission_letter]
+    description: Institution named on the transcript and the offer letter should agree.
+
+  - id: VP-006
+    type: not_expired
+    version: 1
+    severity: high
+    document: passport
+    field: expiry_date
+    min_validity_days: 180
+    description: Passport should remain valid for at least six months.
+
+  - id: VP-007
+    type: date_order
+    version: 1
+    severity: medium
+    document: bank_statement
+    earlier: period_start
+    later: period_end
+    description: Statement period must start before it ends.

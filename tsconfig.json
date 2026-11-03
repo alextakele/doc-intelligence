@@ -1,0 +1,54 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "experimentalDecorators": true,
+    "useDefineForClassFields": false,
+    "module": "ESNext",
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "skipLibCheck": true,
+    "types": [
+      "node"
+    ],
+    "moduleResolution": "bundler",
+    "isolatedModules": true,
+    "moduleDetection": "force",
+    "allowJs": true,
+    "jsx": "react-jsx",
+    "paths": {
+      "@/*": [
+        "./*"
+      ]
+    },
+    "allowImportingTsExtensions": true,
+    "noEmit": true
+  },
+  "exclude": [
+    "_archive",
+    "node_modules",
+    "dist",
+    "backend",
+    "views/Forms.tsx",
+    "views/Officer*.tsx",
+    "views/Lawyer*.tsx",
+    "views/Admin*.tsx",
+    "views/ApplicantDashboard.tsx",
+    "views/SubmitApplication.tsx",
+    "services/applicantService.ts",
+    "services/officerService.ts",
+    "services/lawyerService.ts",
+    "services/caseService.ts",
+    "services/systemKnowledgeBase.ts",
+    "services/ragKnowledgeService.ts",
+    "services/agenticRagService.ts",
+    "services/onboardingService.ts",
+    "services/adminService.ts",
+    "services/geminiService.ts",
+    "services/apiService.ts",
+    "components/MeketaAssistant.tsx",
+    "utils/formTemplates.ts"
+  ]
+}

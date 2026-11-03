@@ -1,0 +1,8 @@
+{
+  "name": "NIIS - AI Asylum Management",
+  "description": "An AI-powered multi-role asylum management platform for automated document extraction, identity verification, and legal guidance, optimized for Ethiopian context.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone"
+  ]
+}

@@ -1,0 +1,20 @@
+# AI Document Intake and Case-Review Platform — backend
+# Stack per the implementation plan: FastAPI, Celery/Redis, PostgreSQL+pgvector.
+# Phase 0 runs on SQLite and in-process execution; nothing below assumes that.
+
+fastapi==0.115.12
+uvicorn[standard]==0.34.0
+pydantic==2.11.4
+pydantic-settings==2.7.0
+sqlalchemy==2.0.44
+alembic==1.14.0
+python-multipart==0.0.20
+PyYAML==6.0.2
+rapidfuzz==3.10.1
+
+# Added as the pipeline moves off stubs:
+# psycopg[binary]        PostgreSQL driver
+# pgvector               policy search
+# celery[redis]          background OCR/model jobs
+# boto3 / minio          S3-compatible document storage
+# pytesseract, Pillow    OCR baseline (Amharic + English)
