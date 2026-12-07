@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { User } from '../../types';
-import { documentReviewService } from '../../services/documentReviewService';
+import { platformApi } from '../../services/platformApi';
 import {
-  LayoutDashboard, FolderOpen, FileCheck, UserCheck, LogOut,
-  ChevronLeft, ChevronRight, BarChart3, Bot, ScanSearch, LucideIcon
+  LayoutDashboard, FolderOpen, FileCheck, LogOut,
+  ChevronLeft, ChevronRight, BarChart3, ScanSearch, LucideIcon
 } from 'lucide-react';
 
 interface NavItem {
@@ -23,10 +23,9 @@ interface SidebarProps {
 
 const NAV: NavItem[] = [
   { id: 'dashboard', label: 'Overview', icon: LayoutDashboard, section: 'Workspace' },
-  { id: 'documents', label: 'Documents', icon: FolderOpen },
-  { id: 'review', label: 'AI review', icon: FileCheck },
-  { id: 'verification', label: 'Face verify', icon: UserCheck, section: 'Identity' },
-  { id: 'reports', label: 'Export', icon: BarChart3 },
+  { id: 'cases', label: 'Cases', icon: FolderOpen },
+  { id: 'review', label: 'Review queue', icon: FileCheck },
+  { id: 'reports', label: 'Reports', icon: BarChart3 },
 ];
 
 const Sidebar: React.FC<SidebarProps> = ({ user, onLogout, activeItem = 'dashboard', onNavigate }) => {
@@ -34,21 +33,25 @@ const Sidebar: React.FC<SidebarProps> = ({ user, onLogout, activeItem = 'dashboa
   const [pending, setPending] = useState(0);
 
   useEffect(() => {
+    let cancelled = false;
     const refresh = () => {
-      try {
-        setPending(documentReviewService.getStats(user).pending);
-      } catch {
-        setPending(0);
-      }
+      platformApi.listCases()
+        .then(items => { if (!cancelled) setPending(items.filter(c => (c.open_findings ?? 0) > 0).length); })
+        .catch(() => { if (!cancelled) setPending(0); });
     };
     refresh();
-    window.addEventListener('filewise:workspace', refresh);
-    return () => window.removeEventListener('filewise:workspace', refresh);
-  }, [user]);
+    window.addEventListener('filewise:refresh', refresh);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('filewise:refresh', refresh);
+    };
+  }, [user.id]);
 
   const items = NAV.map(item =>
     item.id === 'review' && pending > 0 ? { ...item, badge: pending } : item
   );
+  // The case detail page belongs to the Cases section.
+  const active = activeItem === 'case' ? 'cases' : activeItem;
 
   const grouped = items.reduce<{ section: string; items: NavItem[] }[]>((acc, item) => {
     if (item.section) acc.push({ section: item.section, items: [item] });
@@ -69,7 +72,7 @@ const Sidebar: React.FC<SidebarProps> = ({ user, onLogout, activeItem = 'dashboa
         {!collapsed && (
           <div className="min-w-0">
             <div className="font-bold text-white text-sm leading-tight">Filewise</div>
-            <div className="text-[10px] text-cyan-400/80 font-medium tracking-wider uppercase">Document AI</div>
+            <div className="text-[10px] text-cyan-400/80 font-medium tracking-wider uppercase">Document review</div>
           </div>
         )}
       </div>
@@ -101,7 +104,7 @@ const Sidebar: React.FC<SidebarProps> = ({ user, onLogout, activeItem = 'dashboa
             )}
             {groupItems.map(item => {
               const Icon = item.icon;
-              const isActive = activeItem === item.id;
+              const isActive = active === item.id;
               return (
                 <button
                   key={item.id}
@@ -123,24 +126,6 @@ const Sidebar: React.FC<SidebarProps> = ({ user, onLogout, activeItem = 'dashboa
             })}
           </div>
         ))}
-
-        <div className="mt-2 pt-3 border-t border-white/5">
-          {!collapsed && (
-            <div className="px-3 mb-1.5 text-[10px] font-bold text-slate-500 uppercase tracking-widest">
-              Assistant
-            </div>
-          )}
-          <button
-            className={`nav-item w-full ${collapsed ? 'justify-center px-2' : ''}`}
-            title={collapsed ? 'Review assistant' : undefined}
-            onClick={() => window.dispatchEvent(new CustomEvent('filewise:open-assistant'))}
-          >
-            <Bot className="w-[18px] h-[18px] flex-shrink-0 text-cyan-400" />
-            {!collapsed && (
-              <span className="flex-1 text-sm font-semibold text-cyan-300">Ask Filewise</span>
-            )}
-          </button>
-        </div>
       </nav>
 
       <div className={`p-3 border-t border-white/5 flex-shrink-0 ${collapsed ? 'flex flex-col items-center gap-2' : ''}`}>
@@ -151,7 +136,7 @@ const Sidebar: React.FC<SidebarProps> = ({ user, onLogout, activeItem = 'dashboa
             </div>
             <div className="flex-1 min-w-0">
               <p className="text-sm font-semibold text-white truncate">{user.name}</p>
-              <p className="text-[10px] text-slate-400 truncate">{user.email}</p>
+              <p className="text-[10px] text-slate-400 truncate capitalize">{user.platformRole || user.email}</p>
             </div>
           </div>
         )}

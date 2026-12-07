@@ -1,9 +1,10 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
-  readonly VITE_GEMINI_API_KEY: string;
-  readonly VITE_API_URL: string;
-  // Add other env variables as needed
+  /** Express authentication service, e.g. http://localhost:3000/api/v1 */
+  readonly VITE_API_BASE_URL?: string;
+  /** FastAPI review platform, e.g. http://localhost:8000/api/v1 */
+  readonly VITE_PLATFORM_API_URL?: string;
 }
 
 interface ImportMeta {

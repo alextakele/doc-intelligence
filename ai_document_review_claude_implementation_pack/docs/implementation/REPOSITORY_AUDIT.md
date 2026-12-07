@@ -222,3 +222,27 @@ No code was modified to make any baseline pass.
 3. Fix the 17 backend type errors; set `noEmitOnError`; get `npm run build` green.
 
 Rationale: every one of these is independent of decisions D1–D3, is reversible, and is a precondition for safely doing anything else. Phase 1 (server-side document persistence) should not start until a rollback point exists.
+
+---
+
+## Addendum — 2026-11-16 baseline and changes
+
+Read-only checks re-run after the 2026-11-16 slice (frontend wired to the platform API, model key removed from the browser, registration creates a tenant, versioned reports, fresh-install schema, CI).
+
+```
+$ git status --short                  → branch fix/backend-build; working tree had the slice's changes uncommitted
+$ npx tsc --noEmit            (root)  → exit 0
+$ npm run build               (root)  → exit 0, built in 13.4s; dist/ contains no "AIza", "generativelanguage", "GoogleGenAI" or "esm.sh"
+$ npx tsc --noEmit         (backend)  → exit 0
+$ python -m pytest tests/ -q (platform, live DB)     → 102 passed
+$ python -m pytest tests/ -q (platform, scratch DB built from database/schema.sql + 001 migration) → 102 passed
+$ scratch-vs-live column diff on 16 code-touched tables → 0 differences
+$ live probe: POST /auth/register (first_name/last_name/org_name) → 201; organization created; FastAPI GET /me → organization resolved, role admin, can_review true
+$ live probe: case → upload passport.pdf (4 fields auto-extracted) → run (3 findings) → confirm → report v1 → list counts reflect decision
+```
+
+**Still not verified:** the React UI was exercised only through typecheck/build and the API it calls; no browser session was driven. GitHub Actions has not yet run the new workflow. Port 3000 was held by an unrelated `node.exe` (PID 12720) during the session, so Express was verified on port 3010.
+
+**Schema drift resolved:** `database/schema.sql` previously declared `users.full_name NOT NULL` and lacked `user_profiles.first_name/last_name` and `users.mfa_*`, and failed to apply on a fresh database (view `case_summary` referenced `ap.first_name`). It now matches the live database for every table the code touches.
+
+**Security posture change:** no model-provider call originates from the browser. The only external script source left in `index.html` is Google Fonts. The Gemini key that was previously inlined must be rotated by the owner; this repository cannot do that.

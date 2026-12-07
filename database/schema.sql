@@ -12,14 +12,18 @@ CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 -- ============================================================================
 
 -- Users table: Stores all platform users (simplified)
+-- Names live on user_profiles (first_name/last_name), not here. This matches
+-- the live database; an earlier revision of this file declared a
+-- users.full_name column that the running database never had.
 CREATE TABLE users (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     role VARCHAR(20) NOT NULL DEFAULT 'applicant' CHECK (role IN ('applicant','lawyer','officer','admin')),
-    full_name VARCHAR(255) NOT NULL,
     email VARCHAR(255) UNIQUE NOT NULL,
     password_hash TEXT NOT NULL,
     is_verified BOOLEAN DEFAULT FALSE,
     is_active BOOLEAN DEFAULT TRUE,
+    mfa_enabled BOOLEAN DEFAULT FALSE,
+    mfa_secret TEXT,
     last_login_at TIMESTAMP,
     created_at TIMESTAMP DEFAULT NOW(),
     updated_at TIMESTAMP DEFAULT NOW()
@@ -28,14 +32,18 @@ CREATE TABLE users (
 -- User profiles: Optional additional information (can be filled later)
 CREATE TABLE user_profiles (
     user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    first_name VARCHAR(100),
+    last_name VARCHAR(100),
     phone_number VARCHAR(50),
     nationality VARCHAR(100),
     date_of_birth DATE,
     address_line1 VARCHAR(255),
+    address_line2 VARCHAR(255),
     city VARCHAR(100),
+    state VARCHAR(100),
+    postal_code VARCHAR(20),
     country VARCHAR(100),
     profile_photo_url TEXT,
-    preferred_language VARCHAR(10) DEFAULT 'en',
     created_at TIMESTAMP DEFAULT NOW(),
     updated_at TIMESTAMP DEFAULT NOW()
 );

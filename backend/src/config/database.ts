@@ -1,4 +1,4 @@
-import { Pool, PoolConfig } from 'pg';
+import { Pool, PoolConfig, QueryResult } from 'pg';
 import dotenv from 'dotenv';
 
 dotenv.config();
@@ -18,6 +18,15 @@ const poolConfig: PoolConfig = {
 
 // Create connection pool
 export const pool = new Pool(poolConfig);
+
+/**
+ * Anything that can run a parameterised query: the shared pool for
+ * single-statement work, or a checked-out client inside a transaction.
+ * Model functions accept this so the same code serves both.
+ */
+export interface Queryable {
+  query(text: string, params?: any[]): Promise<QueryResult>;
+}
 
 // Test database connection
 export async function testConnection(): Promise<boolean> {

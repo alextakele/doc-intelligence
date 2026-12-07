@@ -6,10 +6,51 @@ from datetime import datetime, timezone
 from typing import Any, Optional
 
 from sqlalchemy import func, insert, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import Connection
 
 from app.db import table
 from app.services import audit
+from app.templates.schema import CaseTemplate
+
+
+def ensure_template(
+    conn: Connection, *, organization_id: str, template: CaseTemplate
+) -> str:
+    """Register a shipped template for an organization and return its ID."""
+    templates = table("case_templates")
+    existing = conn.execute(
+        select(templates.c.id).where(
+            templates.c.organization_id == organization_id,
+            templates.c.template_key == template.id,
+            templates.c.version == template.version,
+        )
+    ).scalar_one_or_none()
+    if existing is not None:
+        return str(existing)
+    conn.execute(
+        pg_insert(templates)
+        .values(
+            organization_id=organization_id,
+            template_key=template.id,
+            version=template.version,
+            name=template.name,
+            definition=template.model_dump(mode="json"),
+            is_active=True,
+        )
+        .on_conflict_do_nothing(
+            index_elements=[templates.c.organization_id, templates.c.template_key, templates.c.version]
+        )
+    )
+    row = conn.execute(
+        select(templates.c.id).where(
+            templates.c.organization_id == organization_id,
+            templates.c.template_key == template.id,
+            templates.c.version == template.version,
+            templates.c.is_active.is_(True),
+        )
+    ).scalar_one()
+    return str(row)
 
 
 def _reference(conn: Connection, organization_id: str) -> str:
@@ -54,7 +95,7 @@ def create_case(
         action="case.created",
         entity_type="review_case",
         entity_id=str(row["id"]),
-        after={"reference": reference, "status": "open"},
+        after={"reference": reference, "status": "open", "template_id": template_id},
     )
     return dict(row)
 
@@ -64,8 +105,16 @@ def get_case(
 ) -> Optional[dict[str, Any]]:
     """Scoped by tenant: another organization's case reads as absent."""
     cases = table("review_cases")
+    templates = table("case_templates")
     row = conn.execute(
-        select(cases).where(
+        select(
+            cases,
+            templates.c.template_key,
+            templates.c.version.label("template_version"),
+            templates.c.definition.label("template_definition"),
+        )
+        .select_from(cases.outerjoin(templates, cases.c.template_id == templates.c.id))
+        .where(
             cases.c.id == case_id,
             cases.c.organization_id == organization_id,
         )
@@ -80,9 +129,53 @@ def list_cases(
     limit: int = 50,
     offset: int = 0,
 ) -> list[dict[str, Any]]:
+    """
+    Cases newest first, each with the counts a queue needs: documents on
+    file, findings still open, and open findings at high severity. Counted
+    in SQL so a 200-case list is one query, not 400.
+    """
     cases = table("review_cases")
+    templates = table("case_templates")
+    docs = table("case_documents")
+    findings = table("findings")
+
+    doc_count = (
+        select(func.count())
+        .select_from(docs)
+        .where(docs.c.case_id == cases.c.id)
+        .correlate(cases)
+        .scalar_subquery()
+    )
+    open_count = (
+        select(func.count())
+        .select_from(findings)
+        .where(findings.c.case_id == cases.c.id, findings.c.review_status == "open")
+        .correlate(cases)
+        .scalar_subquery()
+    )
+    high_open_count = (
+        select(func.count())
+        .select_from(findings)
+        .where(
+            findings.c.case_id == cases.c.id,
+            findings.c.review_status == "open",
+            findings.c.severity == "high",
+        )
+        .correlate(cases)
+        .scalar_subquery()
+    )
+
     rows = conn.execute(
-        select(cases)
+        select(
+            cases,
+            templates.c.template_key,
+            templates.c.version.label("template_version"),
+            templates.c.definition.label("template_definition"),
+            doc_count.label("document_count"),
+            open_count.label("open_findings"),
+            high_open_count.label("high_open_findings"),
+        )
+        .select_from(cases.outerjoin(templates, cases.c.template_id == templates.c.id))
         .where(cases.c.organization_id == organization_id)
         .order_by(cases.c.created_at.desc())
         .limit(min(limit, 200))

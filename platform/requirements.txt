@@ -22,3 +22,11 @@ rapidfuzz==3.10.1
 # Added for the API service (all already present in the environment):
 PyJWT==2.9.0
 psycopg2-binary==2.9.11
+
+# Text-layer PDF extraction (app/pipeline/extract.py). Was imported but
+# never declared, so a fresh install failed at import time.
+pymupdf==1.27.1
+
+# Test-only: FastAPI's TestClient needs httpx.
+pytest==9.2.0
+httpx==0.28.1

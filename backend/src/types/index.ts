@@ -222,6 +222,8 @@ export interface RegisterRequest {
 export interface AuthResponse {
   user: Omit<User, 'password_hash'>;
   profile?: UserProfile | null;
+  /** Tenant the account belongs to; null only for legacy accounts with no membership. */
+  organization?: { id: string; name: string; role: string } | null;
   access_token: string;
   refresh_token: string;
 }

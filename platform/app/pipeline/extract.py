@@ -70,6 +70,40 @@ _FIELD_PATTERNS: dict[str, list[re.Pattern]] = {
     "start_date": [
         re.compile(r"(?:programme\s*start|start\s*date|commenc\w*)\s*[:\-]\s*" + _DATE, re.I),
     ],
+    "vendor_name": [
+        re.compile(r"(?:vendor|supplier|merchant|billed\s*by|sold\s*by)\s*[:\-]\s*(.+)", re.I),
+    ],
+    "invoice_number": [
+        re.compile(r"(?:invoice\s*(?:no\.?|number|#|id))\s*[:\-]?\s*([A-Za-z0-9\-/]+)", re.I),
+    ],
+    "invoice_date": [
+        re.compile(r"(?:invoice\s*date|date\s*issued)\s*[:\-]\s*" + _DATE, re.I),
+    ],
+    "due_date": [
+        re.compile(r"(?:due\s*date|payment\s*due)\s*[:\-]\s*" + _DATE, re.I),
+    ],
+    "receipt_number": [
+        re.compile(r"(?:receipt\s*(?:no\.?|number|#)|transaction\s*id)\s*[:\-]?\s*([A-Za-z0-9\-/]+)", re.I),
+    ],
+    "receipt_date": [
+        re.compile(r"(?:receipt\s*date|transaction\s*date)\s*[:\-]\s*" + _DATE, re.I),
+    ],
+    "subtotal": [
+        re.compile(r"subtotal\s*[:\-]?\s*(?:[A-Z]{3}\s*)?([\d,]+(?:\.\d{1,2})?)", re.I),
+    ],
+    "tax_amount": [
+        re.compile(r"(?:tax\s*amount|tax|VAT)\s*[:\-]?\s*(?:[A-Z]{3}\s*)?([\d,]+(?:\.\d{1,2})?)", re.I),
+    ],
+    "total_amount": [
+        re.compile(r"(?:grand\s*total|total\s*due|invoice\s*total|total\s*amount|amount\s*due|\btotal\b)\s*[:\-]?\s*(?:[A-Z]{3}\s*)?([\d,]+(?:\.\d{1,2})?)", re.I),
+    ],
+    "amount_paid": [
+        re.compile(r"(?:amount\s*paid|paid\s*amount|payment\s*received)\s*[:\-]?\s*(?:[A-Z]{3}\s*)?([\d,]+(?:\.\d{1,2})?)", re.I),
+    ],
+    "currency": [
+        re.compile(r"(?:currency)\s*[:\-]\s*([A-Z]{3}|[A-Za-z ]+)", re.I),
+        re.compile(r"\b(ETB|USD|EUR|GBP|KES|DJF|SOS|TZS|UGX|RWF|BIRR)\b", re.I),
+    ],
 }
 
 #: Keyword votes for the heuristic classifier. A document type wins if it
@@ -81,6 +115,8 @@ _CLASSIFICATION_KEYWORDS: dict[str, list[str]] = {
     "bank_statement": ["statement", "balance", "account number", "transaction", "deposit"],
     "admission_letter": ["admission", "offer of", "enrolled", "programme", "congratulations"],
     "national_id": ["national id", "kebele", "fayda", "identification card"],
+    "invoice": ["invoice", "invoice number", "bill to", "amount due", "subtotal"],
+    "receipt": ["receipt", "payment received", "amount paid", "transaction id", "paid by"],
 }
 
 #: A page with fewer characters than this is presumed to have no usable

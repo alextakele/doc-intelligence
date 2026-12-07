@@ -9,44 +9,71 @@ import {
   findRefreshToken,
   revokeRefreshToken,
 } from '../models/user.model.js';
+import { createOrganization, addMember, findMembership, Organization } from '../models/organization.model.js';
+import { getClient } from '../config/database.js';
 import { comparePassword } from '../utils/hash.js';
+import { RegisterInput } from '../utils/validation.js';
 import { generateAccessToken, generateRefreshToken, verifyRefreshToken } from '../utils/jwt.js';
-import { UserRole, AuthResponse } from '../types/index.js';
+import { UserRole, AuthResponse, User, UserProfile } from '../types/index.js';
 import logger from '../utils/logger.js';
 
 /**
- * Register a new user - SIMPLIFIED
+ * Register a new user and the organization they belong to.
+ *
+ * A self-registered account creates its own workspace: one organization,
+ * with the new user as its administrator. Everything -- user, profile,
+ * organization, membership -- is written in a single transaction, so there
+ * can never be a user without a tenant (the review platform refuses such a
+ * user on every request) or an organization without an owner.
  */
-export async function register(userData: {
-  email: string;
-  password: string;
-  role?: UserRole;
-  full_name: string;
-  phone_number?: string;
-  nationality?: string;
-}): Promise<AuthResponse> {
+export async function register(userData: RegisterInput): Promise<AuthResponse> {
   // Check if user already exists
   const existingUser = await findUserByEmail(userData.email);
   if (existingUser) {
     throw new Error('User with this email already exists');
   }
 
-  // Create user with full_name
-  const user = await createUser({
-    email: userData.email,
-    password: userData.password,
-    role: userData.role || UserRole.APPLICANT,
-    full_name: userData.full_name,
-  });
+  const client = await getClient();
+  let user: User;
+  let profile: UserProfile;
+  let organization: Organization;
+  try {
+    await client.query('BEGIN');
 
-  // Create user profile (optional fields)
-  let profile = null;
-  if (userData.phone_number || userData.nationality) {
-    profile = await createUserProfile({
-      user_id: user.id,
-      phone_number: userData.phone_number,
-      nationality: userData.nationality,
-    });
+    user = await createUser(
+      {
+        email: userData.email,
+        password: userData.password,
+        // Global legacy role. Authority inside the product comes from the
+        // organization membership below, never from this value.
+        role: UserRole.APPLICANT,
+      },
+      client
+    );
+
+    profile = await createUserProfile(
+      {
+        user_id: user.id,
+        first_name: userData.first_name,
+        last_name: userData.last_name,
+        phone_number: userData.phone_number,
+        nationality: userData.nationality,
+      },
+      client
+    );
+
+    const orgName =
+      (userData.org_name && userData.org_name.trim()) ||
+      `${userData.first_name}'s workspace`;
+    organization = await createOrganization(orgName, client);
+    await addMember(organization.id, user.id, 'admin', client);
+
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
   }
 
   // Generate tokens
@@ -74,13 +101,13 @@ export async function register(userData: {
       id: user.id,
       role: user.role,
       email: user.email,
-      full_name: user.full_name,
       is_verified: user.is_verified,
       is_active: user.is_active,
       created_at: user.created_at,
       updated_at: user.updated_at,
     } as any,
     profile,
+    organization: { id: organization.id, name: organization.name, role: 'admin' },
     access_token: accessToken,
     refresh_token: refreshToken,
   };
@@ -113,8 +140,9 @@ export async function login(credentials: {
   // Update last login
   await updateLastLogin(user.id);
 
-  // Get user profile
+  // Get user profile and tenant
   const profile = await getUserProfile(user.id);
+  const membership = await findMembership(user.id);
 
   // Generate tokens
   const accessToken = generateAccessToken({
@@ -149,6 +177,9 @@ export async function login(credentials: {
       updated_at: user.updated_at,
     } as any,
     profile: profile || undefined,
+    organization: membership
+      ? { id: membership.organization_id, name: membership.organization_name, role: membership.role }
+      : null,
     access_token: accessToken,
     refresh_token: refreshToken,
   };
@@ -199,13 +230,14 @@ export async function logout(refreshToken: string): Promise<void> {
 /**
  * Get current user
  */
-export async function getCurrentUser(userId: string): Promise<{ user: any; profile: any }> {
+export async function getCurrentUser(userId: string): Promise<{ user: any; profile: any; organization: any }> {
   const user = await findUserById(userId);
   if (!user) {
     throw new Error('User not found');
   }
 
   const profile = await getUserProfile(userId);
+  const membership = await findMembership(userId);
 
   return {
     user: {
@@ -220,5 +252,8 @@ export async function getCurrentUser(userId: string): Promise<{ user: any; profi
       updated_at: user.updated_at,
     },
     profile,
+    organization: membership
+      ? { id: membership.organization_id, name: membership.organization_name, role: membership.role }
+      : null,
   };
 }

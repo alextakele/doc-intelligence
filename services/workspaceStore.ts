@@ -1,12 +1,12 @@
 import { Notification, PackReview, User, VerificationSession, Workspace, DocPack } from '../types';
 
+// Legacy browser-only workspace. Used solely by the biometric verification
+// flow, which is retained but not routed (owner decision D2). The product's
+// review data lives on the server; see services/platformApi.ts.
+import { AUTH_KEYS } from './session';
+
 const workspaceKey = (userId: string) => `filewise_workspace_${userId}`;
-export const AUTH_KEYS = {
-  token: 'filewise_token',
-  refresh: 'filewise_refresh_token',
-  user: 'filewise_user',
-  accounts: 'filewise_accounts',
-};
+export { AUTH_KEYS };
 
 export function emptyWorkspace(user: User): Workspace {
   return {

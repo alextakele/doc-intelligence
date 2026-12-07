@@ -6,6 +6,47 @@ Statuses: Implemented, Partial, Missing, Broken, Unverified. Priorities: P0 rele
 
 ---
 
+## Status update — 2026-11-16
+
+Evidence-backed changes since the 2026-11-03 baseline. Original tables below are retained as the audit record; this section is authoritative for current status.
+
+| ID | Capability | Status now | Evidence (2026-11-16) |
+|---|---|---|---|
+| GIT-001 | Version control | **Implemented** | Repository on branch `fix/backend-build`, 4 commits |
+| SEC-005 | `.env` ignored | **Implemented** | `.gitignore` ignores `.env*` except `.env.example`; `git status` shows no env file |
+| BUILD-001 | Backend build | **Implemented** | `npx tsc --noEmit` in `backend/` → exit 0 |
+| SEC-002 / AI-001 | Model key out of the browser | **Implemented** | `vite.config.ts` has no `define`; no browser code imports `@google/genai`; `grep -rlE "AIza\|generativelanguage\|GoogleGenAI" dist/` → no match after `npm run build`. **Key rotation still owed by the owner** (the key in `.env.local` shipped in earlier bundles). |
+| SEC-001 | Tenant model | **Implemented** | `organizations`, `organization_members`; FastAPI resolves tenant from DB on every request (`platform/app/security.py`) |
+| FILE-001 / SEC-004 | Secure upload, immutable originals, magic-byte validation | **Implemented** | `platform/app/storage.py`, `services/documents.py`; tests in `tests/test_api.py` |
+| AUD-002 | Audit trail | **Implemented** | `platform/app/services/audit.py`; same-transaction writes; test `test_every_mutation_writes_an_audit_row` |
+| API-001 | Frontend uses the API | **Implemented** | `services/platformApi.ts`; views `Cases`, `CaseDetail`, `ReviewInbox`, `Reports`, `Dashboard` read/write only the platform API. localStorage holds tokens and the cached user only. |
+| RULE-001 | Deterministic engine integrated | **Implemented** | `POST /cases/{id}/runs` → findings with rule/template versions; UI "Run review" |
+| EXT-001 | Extraction provenance | **Partial** | `extracted_fields` stores page and method; bbox/raw_span columns exist but no engine fills them (no OCR) |
+| REV-001 | Reviewer decisions, correction requests | **Implemented** | `POST /findings/{id}/decision` with reason required for dismiss/correction; decision history endpoint; UI gated on `can_review` |
+| RPT-001 | Versioned reports | **Implemented** | `platform/app/services/reports.py`; `POST/GET /cases/{id}/reports`, `GET /reports/{id}`; `tests/test_reports_api.py` proves version N is unchanged after version N+1 |
+| REG-001 *(new)* | Registration creates a tenant | **Implemented** | `backend/src/services/auth.service.ts`: user + profile + organization + admin membership in one transaction; live probe: register → platform `/me` resolves organization and role `admin`. Previously the form's payload failed validation (`full_name` required, `users.full_name` column absent live) and the app fell back to a browser-only fake account. |
+| SCHEMA-001 *(new)* | `database/schema.sql` applies on a fresh database | **Implemented** | Before: failed at view `case_summary` (`ap.first_name does not exist`). After: schema + migration apply on a scratch database and the column set matches the live database on all 16 code-touched tables (0 diffs); platform suite passes against that scratch database (102 passed). |
+| OPS-003 | CI pipeline | **Implemented (unverified on GitHub)** | `.github/workflows/ci.yml`: frontend typecheck+build+bundle secret scan, backend tsc, platform tests on a fresh PostgreSQL 16 service. Recipe validated locally; not yet observed running on GitHub Actions. |
+| TEST-001 | Tests for shipped code | **Partial** | Platform: 102 tests. Express: 0 tests (registration verified by live probe only). Frontend: 0 tests (typecheck + build only). |
+| SEC-003 | RLS enforced | **Unchanged — Broken** | Application-layer tenant scoping is the control; RLS policies on legacy tables remain decorative |
+| PIPE-001 | Async idempotent processing | **Partial** | Runs are idempotent and recorded, but execute synchronously in-request (deterministic rules are fast; OCR/model stages would need a queue) |
+| OCR-001 / EVAL-001 | OCR benchmark, measured accuracy | **Missing** | No OCR engine installed; image and scanned-PDF uploads report this explicitly |
+| OPS-001 | Monitoring, backup/restore, containers | **Missing** | No Dockerfile/compose; no backup procedure; health endpoints only |
+| DATA-001 | Retention and deletion | **Missing** | — |
+| D1 | Backend language | **Decided by practice** | Express keeps authentication; FastAPI owns the review domain; both validate the same JWT |
+| D2 | Biometric verification | **Open** | `VerificationFlow.tsx`, `biometricVerificationService.ts`, `documentReviewService.ts`, `documentProcessingService.ts` retained on disk but **not routed** from `App.tsx`, so they are not in the bundle. Delete or re-scope once decided. |
+| D4 | `metadata.json` branding | **Open** | Still "NIIS - AI Asylum Management" with camera/microphone permissions |
+
+### Next bounded items (recommended order)
+
+1. **OPS-001a — Containers and compose.** Dockerfiles for the three tiers plus PostgreSQL; `.env.example` per tier; readiness checks already exist (`/ready`).
+2. **OPS-001b — Backup/restore drill** documented and rehearsed against the compose stack.
+3. **TEST-002 — Express integration tests** for register/login/refresh and the organization membership invariant.
+4. **OCR-001 — Benchmark harness** (Tesseract vs PaddleOCR) on a permissioned Amharic/English set before any engine is wired in.
+5. **DATA-001 — Retention/deletion** covering object versions, derived rows and audit retention.
+
+---
+
 ## Phase 0 — Recoverability and secret containment
 
 No feature work. Every item is independent of the open owner decisions (D1–D3) and is a precondition for safe change.

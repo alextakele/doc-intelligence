@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { UserRole, CaseType, CaseStatus, DocumentType } from '../types/index.js';
+import { CaseType, CaseStatus, DocumentType } from '../types/index.js';
 
 // Email validation
 export const emailSchema = z.string().email('Invalid email address');
@@ -9,15 +9,41 @@ export const passwordSchema = z
   .string()
   .min(6, 'Password must be at least 6 characters');
 
-// User registration schema - SIMPLIFIED
-export const registerSchema = z.object({
-  email: emailSchema,
-  password: passwordSchema,
-  role: z.nativeEnum(UserRole).default(UserRole.APPLICANT),
-  full_name: z.string().min(2, 'Full name must be at least 2 characters').max(255),
-  phone_number: z.string().optional(),
-  nationality: z.string().optional(),
-});
+// User registration schema.
+//
+// The caller never chooses its own role: a self-registered account is an
+// ordinary user, and its organisation-scoped role is assigned server-side.
+// Names arrive as first/last (what the form collects); `full_name` is still
+// accepted for older clients and split.
+const nameSchema = z.string().trim().min(1).max(255);
+
+export const registerSchema = z
+  .object({
+    email: emailSchema,
+    password: passwordSchema,
+    first_name: nameSchema.optional(),
+    last_name: nameSchema.optional(),
+    full_name: z.string().trim().min(2, 'Full name must be at least 2 characters').max(255).optional(),
+    org_name: z.string().trim().max(255).optional(),
+    phone_number: z.string().optional(),
+    nationality: z.string().optional(),
+  })
+  .transform((data) => {
+    let first = data.first_name;
+    let last = data.last_name;
+    if (!first && data.full_name) {
+      const [head, ...rest] = data.full_name.split(/\s+/);
+      first = head;
+      last = rest.join(' ') || undefined;
+    }
+    return { ...data, first_name: first, last_name: last };
+  })
+  .refine((data) => Boolean(data.first_name), {
+    message: 'A name is required',
+    path: ['first_name'],
+  });
+
+export type RegisterInput = z.infer<typeof registerSchema>;
 
 // Login schema
 export const loginSchema = z.object({
@@ -70,7 +96,9 @@ export const uuidSchema = z.string().uuid('Invalid UUID format');
 /**
  * Validate data against a schema
  */
-export function validate<T>(schema: z.ZodSchema<T>, data: unknown): { success: boolean; data?: T; errors?: string[] } {
+// Output type is inferred separately from input so schemas with a
+// `.transform()` (registration) validate to their transformed shape.
+export function validate<T>(schema: z.ZodType<T, z.ZodTypeDef, unknown>, data: unknown): { success: boolean; data?: T; errors?: string[] } {
   try {
     const validated = schema.parse(data);
     return { success: true, data: validated };

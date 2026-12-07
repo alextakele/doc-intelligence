@@ -1,25 +1,32 @@
-import { query } from '../config/database.js';
+import { pool, query, Queryable } from '../config/database.js';
 import { User, UserProfile, UserRole } from '../types/index.js';
 import { hashPassword } from '../utils/hash.js';
 
 /**
- * Create a new user
+ * Create a new user.
+ *
+ * The live `users` table has no `full_name` column (database/schema.sql
+ * declares one; the running database does not -- see REPOSITORY_AUDIT.md).
+ * Names are stored on `user_profiles.first_name/last_name` instead, so this
+ * insert deliberately writes only the columns that exist.
  */
-export async function createUser(userData: {
-  email: string;
-  password: string;
-  role: UserRole;
-  full_name: string;
-}): Promise<User> {
+export async function createUser(
+  userData: {
+    email: string;
+    password: string;
+    role: UserRole;
+  },
+  db: Queryable = pool
+): Promise<User> {
   const passwordHash = await hashPassword(userData.password);
-  
-  const result = await query(
-    `INSERT INTO users (email, password_hash, role, full_name)
-     VALUES ($1, $2, $3, $4)
-     RETURNING id, role, email, full_name, is_verified, is_active, mfa_enabled, created_at, updated_at`,
-    [userData.email, passwordHash, userData.role, userData.full_name]
+
+  const result = await db.query(
+    `INSERT INTO users (email, password_hash, role)
+     VALUES ($1, $2, $3)
+     RETURNING id, role, email, is_verified, is_active, mfa_enabled, created_at, updated_at`,
+    [userData.email, passwordHash, userData.role]
   );
-  
+
   return result.rows[0];
 }
 
@@ -40,7 +47,7 @@ export async function findUserByEmail(email: string): Promise<User | null> {
  */
 export async function findUserById(id: string): Promise<User | null> {
   const result = await query(
-    'SELECT id, role, email, full_name, is_verified, is_active, mfa_enabled, last_login_at, created_at, updated_at FROM users WHERE id = $1',
+    'SELECT id, role, email, is_verified, is_active, mfa_enabled, last_login_at, created_at, updated_at FROM users WHERE id = $1',
     [id]
   );
   
@@ -70,24 +77,31 @@ export async function verifyUser(userId: string): Promise<void> {
 /**
  * Create user profile
  */
-export async function createUserProfile(profileData: {
-  user_id: string;
-  phone_number?: string;
-  nationality?: string;
-  date_of_birth?: string;
-}): Promise<UserProfile> {
-  const result = await query(
-    `INSERT INTO user_profiles (user_id, phone_number, nationality, date_of_birth)
-     VALUES ($1, $2, $3, $4)
+export async function createUserProfile(
+  profileData: {
+    user_id: string;
+    first_name?: string;
+    last_name?: string;
+    phone_number?: string;
+    nationality?: string;
+    date_of_birth?: string;
+  },
+  db: Queryable = pool
+): Promise<UserProfile> {
+  const result = await db.query(
+    `INSERT INTO user_profiles (user_id, first_name, last_name, phone_number, nationality, date_of_birth)
+     VALUES ($1, $2, $3, $4, $5, $6)
      RETURNING *`,
     [
       profileData.user_id,
+      profileData.first_name || null,
+      profileData.last_name || null,
       profileData.phone_number || null,
       profileData.nationality || null,
       profileData.date_of_birth || null,
     ]
   );
-  
+
   return result.rows[0];
 }
 

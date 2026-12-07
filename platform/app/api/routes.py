@@ -24,8 +24,10 @@ from app.services import cases as case_service
 from app.services import documents as document_service
 from app.services import extraction as extraction_service
 from app.services import processing as processing_service
+from app.services import reports as report_service
 from app.services import review as review_service
 from app.storage import UnsupportedFile, storage
+from app.templates.schema import load_all_templates
 
 router = APIRouter()
 
@@ -36,6 +38,7 @@ router = APIRouter()
 
 class CreateCaseRequest(BaseModel):
     subject_name: Optional[str] = Field(default=None, max_length=255)
+    template_key: str = Field(min_length=1, max_length=100)
 
 
 class ExtractedFieldInput(BaseModel):
@@ -60,14 +63,73 @@ def _case_or_404(conn, principal: Principal, case_id: str) -> dict[str, Any]:
 
 
 def _public_case(case: dict[str, Any]) -> dict[str, Any]:
-    return {
+    out = {
         "id": str(case["id"]),
         "reference": case["reference"],
         "subject_name": case.get("subject_name"),
         "status": case["status"],
         "created_at": case["created_at"],
         "updated_at": case.get("updated_at"),
+        "template_key": case.get("template_key"),
+        "template_version": case.get("template_version"),
     }
+    # Present only on the list endpoint, where they are counted in SQL.
+    for key in ("document_count", "open_findings", "high_open_findings"):
+        if key in case:
+            out[key] = int(case[key] or 0)
+    return out
+
+
+# --------------------------------------------------------------------------
+# Templates
+#
+# The document set and fields a pack expects. The UI renders its upload
+# slots from this rather than hard-coding document types, so a template
+# change never needs a frontend release.
+# --------------------------------------------------------------------------
+
+@router.get("/templates")
+def list_templates(principal: Principal = Depends(current_principal)):
+    del principal  # authenticated only; templates are not tenant data yet
+    out = []
+    for t in load_all_templates().values():
+        out.append(
+            {
+                "key": t.id,
+                "version": t.version,
+                "name": t.name,
+                "description": t.description,
+                "documents": [
+                    {
+                        "id": d.id,
+                        "label": d.label,
+                        "required": d.required,
+                        "description": d.description,
+                        "fields": [
+                            {
+                                "id": f.id,
+                                "label": f.label,
+                                "type": f.type.value,
+                                "required": f.required,
+                            }
+                            for f in d.fields
+                        ],
+                    }
+                    for d in t.documents
+                ],
+                "rules": [
+                    {
+                        "id": r.id,
+                        "type": r.type,
+                        "version": r.version,
+                        "severity": r.severity.value,
+                        "description": r.description,
+                    }
+                    for r in t.rules
+                ],
+            }
+        )
+    return {"items": out}
 
 
 # --------------------------------------------------------------------------
@@ -76,13 +138,26 @@ def _public_case(case: dict[str, Any]) -> dict[str, Any]:
 
 @router.post("/cases", status_code=status.HTTP_201_CREATED)
 def create_case(body: CreateCaseRequest, principal: Principal = Depends(current_principal)):
+    template = load_all_templates().get(body.template_key)
+    if template is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={"code": "unknown_template", "message": "Choose an available document template."},
+        )
     with transaction() as conn:
+        template_id = case_service.ensure_template(
+            conn, organization_id=principal.organization_id, template=template
+        )
         case = case_service.create_case(
             conn,
             organization_id=principal.organization_id,
             user_id=principal.user_id,
             subject_name=body.subject_name,
+            template_id=template_id,
         )
+        case["template_key"] = template.id
+        case["template_version"] = template.version
+        case["template_definition"] = template.model_dump(mode="json")
     return _public_case(case)
 
 
@@ -145,7 +220,7 @@ async def upload_document(
 ):
     data = await file.read()
     with transaction() as conn:
-        _case_or_404(conn, principal, case_id)
+        case = _case_or_404(conn, principal, case_id)
         try:
             result = document_service.add_document_version(
                 conn,
@@ -175,6 +250,9 @@ async def upload_document(
                 document_version_id=result["version_id"],
                 data=data,
                 user_id=principal.user_id,
+                document_type=document_type,
+                template_key=case.get("template_key"),
+                template_definition=case.get("template_definition"),
             )
         else:
             result["auto_extraction"] = {
@@ -322,7 +400,12 @@ def create_run(
 ):
     key = idempotency_key or f"auto-{uuid.uuid4().hex}"
     with transaction() as conn:
-        _case_or_404(conn, principal, case_id)
+        case = _case_or_404(conn, principal, case_id)
+        if not case.get("template_key"):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={"code": "case_template_missing", "message": "This case has no document template. Create a new case and choose a template."},
+            )
         try:
             run = processing_service.start_run(
                 conn,
@@ -330,6 +413,8 @@ def create_run(
                 case_id=case_id,
                 user_id=principal.user_id,
                 idempotency_key=key,
+                template_key=case["template_key"],
+                template_definition=case["template_definition"],
             )
         except Exception:
             raise HTTPException(
@@ -341,6 +426,86 @@ def create_run(
                 },
             )
     return run
+
+
+@router.get("/cases/{case_id}/runs")
+def list_runs(case_id: str, principal: Principal = Depends(current_principal)):
+    with read_connection() as conn:
+        _case_or_404(conn, principal, case_id)
+        rows = processing_service.list_runs(
+            conn, organization_id=principal.organization_id, case_id=case_id
+        )
+    return {
+        "items": [
+            {
+                "id": str(r["id"]),
+                "state": r["state"],
+                "engine": r["engine"],
+                "engine_version": r["engine_version"],
+                "template_key": r["template_key"],
+                "template_version": r["template_version"],
+                "failure_code": r["failure_code"],
+                "started_at": r["started_at"],
+                "finished_at": r["finished_at"],
+                "created_at": r["created_at"],
+            }
+            for r in rows
+        ]
+    }
+
+
+# --------------------------------------------------------------------------
+# Reports (immutable versions)
+# --------------------------------------------------------------------------
+
+@router.post("/cases/{case_id}/reports", status_code=status.HTTP_201_CREATED)
+def create_report(case_id: str, principal: Principal = Depends(require_reviewer)):
+    with transaction() as conn:
+        _case_or_404(conn, principal, case_id)
+        report = report_service.generate(
+            conn,
+            organization_id=principal.organization_id,
+            case_id=case_id,
+            user_id=principal.user_id,
+        )
+    return report
+
+
+@router.get("/cases/{case_id}/reports")
+def list_reports(case_id: str, principal: Principal = Depends(current_principal)):
+    with read_connection() as conn:
+        _case_or_404(conn, principal, case_id)
+        rows = report_service.list_for_case(
+            conn, organization_id=principal.organization_id, case_id=case_id
+        )
+    return {
+        "items": [
+            {
+                "id": str(r["id"]),
+                "version": r["version"],
+                "generated_by": str(r["generated_by"]) if r["generated_by"] else None,
+                "created_at": r["created_at"],
+            }
+            for r in rows
+        ]
+    }
+
+
+@router.get("/reports/{report_id}")
+def get_report(report_id: str, principal: Principal = Depends(current_principal)):
+    with read_connection() as conn:
+        report = report_service.get(
+            conn, organization_id=principal.organization_id, report_id=report_id
+        )
+    if report is None:
+        raise not_found("Report")
+    return {
+        "id": str(report["id"]),
+        "case_id": str(report["case_id"]),
+        "version": report["version"],
+        "created_at": report["created_at"],
+        "content": report["content"],
+    }
 
 
 # --------------------------------------------------------------------------
@@ -426,6 +591,24 @@ def decision_history(finding_id: str, principal: Principal = Depends(current_pri
             for r in rows
         ]
     }
+
+
+# --------------------------------------------------------------------------
+# LLM router status (configuration only; never secrets or content)
+# --------------------------------------------------------------------------
+
+@router.get("/llm/status")
+def llm_status(principal: Principal = Depends(current_principal)):
+    del principal
+    from app.llm.config import load_llm_settings
+    from app.llm.providers import LlamaCppProvider
+
+    settings = load_llm_settings()
+    summary = settings.public_summary()
+    summary["local"]["server_reachable"] = LlamaCppProvider(
+        settings.llama_server_url, settings.local_model_name
+    ).is_available()
+    return summary
 
 
 # --------------------------------------------------------------------------

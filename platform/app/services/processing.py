@@ -26,8 +26,7 @@ from sqlalchemy.engine import Connection
 from app.db import table
 from app.pipeline.rules import CaseData, ExtractedField, RulesEngine
 from app.services import audit
-from app.templates.schema import CaseTemplate, load_template
-from app.templates.schema import TEMPLATE_DIR
+from app.templates.schema import CaseTemplate, load_all_templates
 
 ENGINE_NAME = "deterministic-rules"
 ENGINE_VERSION = "1"
@@ -48,8 +47,12 @@ def _dedupe_key(finding) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:40]
 
 
-def load_case_template(template_key: str = "visa-pack") -> CaseTemplate:
-    return load_template(TEMPLATE_DIR / f"{template_key.replace('-', '_')}.yaml")
+def load_case_template(template_key: str) -> CaseTemplate:
+    """Load a known template without allowing arbitrary filesystem paths."""
+    template = load_all_templates().get(template_key)
+    if template is None:
+        raise ValueError(f"Unknown case template: {template_key}")
+    return template
 
 
 def _build_case_data(
@@ -113,7 +116,8 @@ def start_run(
     case_id: str,
     user_id: str,
     idempotency_key: str,
-    template_key: str = "visa-pack",
+    template_key: str,
+    template_definition: dict[str, Any],
 ) -> dict[str, Any]:
     runs = table("processing_runs")
 
@@ -127,7 +131,9 @@ def start_run(
         # Duplicate delivery: return the original run untouched.
         return {**dict(existing), "deduplicated": True}
 
-    template = load_case_template(template_key)
+    template = CaseTemplate.model_validate(template_definition)
+    if template.id != template_key:
+        raise ValueError("Case template key does not match its stored definition")
 
     run = conn.execute(
         insert(runs)
@@ -320,3 +326,27 @@ def list_findings(
     rows = [dict(r) for r in conn.execute(stmt).mappings().all()]
     rows.sort(key=lambda r: severity_rank.get(r["severity"], 9))
     return rows
+
+
+def list_runs(
+    conn: Connection, *, organization_id: str, case_id: str
+) -> list[dict[str, Any]]:
+    """Run history, newest first. Operator failure detail is not included."""
+    runs = table("processing_runs")
+    rows = conn.execute(
+        select(
+            runs.c.id,
+            runs.c.state,
+            runs.c.engine,
+            runs.c.engine_version,
+            runs.c.template_key,
+            runs.c.template_version,
+            runs.c.failure_code,
+            runs.c.started_at,
+            runs.c.finished_at,
+            runs.c.created_at,
+        )
+        .where(runs.c.case_id == case_id, runs.c.organization_id == organization_id)
+        .order_by(runs.c.created_at.desc())
+    ).mappings().all()
+    return [dict(r) for r in rows]

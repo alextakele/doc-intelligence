@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { validateEmail, required } from '../utils/validation';
 import { User } from '../types';
-import { ScanSearch, Mail, Lock, Eye, EyeOff, AlertCircle, Sparkles } from 'lucide-react';
-import { AuthService, DEMO_LOGIN, LoginCredentials } from '../services/authService';
+import { ScanSearch, Mail, Lock, Eye, EyeOff, AlertCircle } from 'lucide-react';
+import { AuthService, LoginCredentials } from '../services/authService';
 
 interface LoginProps {
   onLogin: (user: User, token: string, refreshToken?: string) => void;
@@ -10,8 +10,8 @@ interface LoginProps {
 }
 
 const Login: React.FC<LoginProps> = ({ onLogin, onSwitchToRegister }) => {
-  const [email, setEmail] = useState(DEMO_LOGIN.email);
-  const [password, setPassword] = useState(DEMO_LOGIN.password);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [showPw, setShowPw] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -49,12 +49,12 @@ const Login: React.FC<LoginProps> = ({ onLogin, onSwitchToRegister }) => {
             <ScanSearch className="w-8 h-8 text-white" />
           </div>
           <h1 className="text-3xl font-black text-white tracking-tight">Filewise</h1>
-          <p className="text-cyan-300/80 text-sm mt-1">AI document review for startups</p>
+          <p className="text-cyan-300/80 text-sm mt-1">Application file readiness review</p>
         </div>
 
         <form onSubmit={handleLogin} className="bg-white/5 border border-white/10 rounded-2xl p-6 backdrop-blur-md space-y-4">
           {error && (
-            <div className="flex gap-2 text-sm text-rose-200 bg-rose-500/10 border border-rose-500/20 rounded-xl px-3 py-2">
+            <div className="flex gap-2 text-sm text-rose-200 bg-rose-500/10 border border-rose-500/20 rounded-xl px-3 py-2" role="alert">
               <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0" /> {error}
             </div>
           )}
@@ -65,10 +65,11 @@ const Login: React.FC<LoginProps> = ({ onLogin, onSwitchToRegister }) => {
               <Mail className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="email"
+                autoComplete="username"
                 value={email}
                 onChange={e => setEmail(e.target.value)}
                 className="w-full bg-white/5 border border-white/10 rounded-xl pl-9 pr-3 py-2.5 text-sm text-white outline-none focus:border-cyan-400/50"
-                placeholder="you@startup.com"
+                placeholder="you@consultancy.com"
               />
             </div>
             {fieldErrors.email && <p className="text-xs text-rose-300 mt-1">{fieldErrors.email}</p>}
@@ -80,11 +81,12 @@ const Login: React.FC<LoginProps> = ({ onLogin, onSwitchToRegister }) => {
               <Lock className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type={showPw ? 'text' : 'password'}
+                autoComplete="current-password"
                 value={password}
                 onChange={e => setPassword(e.target.value)}
                 className="w-full bg-white/5 border border-white/10 rounded-xl pl-9 pr-10 py-2.5 text-sm text-white outline-none focus:border-cyan-400/50"
               />
-              <button type="button" onClick={() => setShowPw(v => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500">
+              <button type="button" onClick={() => setShowPw(v => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500" aria-label={showPw ? 'Hide password' : 'Show password'}>
                 {showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
             </div>
@@ -92,15 +94,7 @@ const Login: React.FC<LoginProps> = ({ onLogin, onSwitchToRegister }) => {
           </label>
 
           <button type="submit" disabled={loading} className="btn-primary w-full py-2.5 disabled:opacity-60">
-            {loading ? 'Signing in…' : 'Enter workspace'}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => { setEmail(DEMO_LOGIN.email); setPassword(DEMO_LOGIN.password); }}
-            className="w-full text-xs text-cyan-300 hover:text-cyan-200 flex items-center justify-center gap-1"
-          >
-            <Sparkles className="w-3.5 h-3.5" /> Use founder demo · {DEMO_LOGIN.email}
+            {loading ? 'Signing in…' : 'Sign in'}
           </button>
         </form>
 

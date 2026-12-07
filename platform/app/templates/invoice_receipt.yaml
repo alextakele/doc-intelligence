@@ -1,0 +1,84 @@
+# A starter workflow for reviewing vendor invoices and matching receipts.
+# Checks are operational signals for a human reviewer, not proof of fraud,
+# authenticity, tax compliance, or payment settlement.
+
+id: invoice-receipt
+version: 1
+name: Invoice and Receipt Review
+description: >-
+  Extract key invoice and receipt fields, flag missing values, and compare
+  shared values when a receipt is supplied. A reviewer confirms every result.
+
+documents:
+  - id: invoice
+    label: Vendor invoice
+    required: true
+    description: Invoice or bill for goods or services.
+    fields:
+      - { id: vendor_name, label: Vendor name, type: name }
+      - { id: invoice_number, label: Invoice number, type: string }
+      - { id: invoice_date, label: Invoice date, type: date, calendar: gregorian }
+      - { id: due_date, label: Due date, type: date, calendar: gregorian, required: false }
+      - { id: currency, label: Currency, type: string }
+      - { id: subtotal, label: Subtotal, type: number, required: false }
+      - { id: tax_amount, label: Tax amount, type: number, required: false }
+      - { id: total_amount, label: Total amount, type: number }
+
+  - id: receipt
+    label: Payment receipt
+    required: false
+    description: Receipt or payment confirmation associated with the invoice.
+    fields:
+      - { id: vendor_name, label: Merchant or vendor name, type: name }
+      - { id: receipt_number, label: Receipt number, type: string, required: false }
+      - { id: receipt_date, label: Receipt date, type: date, calendar: gregorian }
+      - { id: invoice_number, label: Invoice number, type: string, required: false }
+      - { id: currency, label: Currency, type: string }
+      - { id: amount_paid, label: Amount paid, type: number }
+
+rules:
+  - id: IR-001
+    type: required_documents
+    version: 1
+    severity: medium
+    description: An invoice should be present for review.
+
+  - id: IR-002
+    type: required_fields
+    version: 1
+    severity: medium
+    description: Required invoice and supplied receipt fields should be readable.
+
+  - id: IR-003
+    type: cross_document_match
+    version: 1
+    severity: medium
+    field: vendor_name
+    documents: [invoice, receipt]
+    match_threshold: 88.0
+    description: Vendor names on an invoice and receipt should be reviewed for consistency.
+
+  - id: IR-004
+    type: cross_document_match
+    version: 1
+    severity: medium
+    field: invoice_number
+    documents: [invoice, receipt]
+    description: If the receipt includes an invoice number, it should match the invoice.
+
+  - id: IR-005
+    type: cross_document_match
+    version: 1
+    severity: low
+    field: currency
+    documents: [invoice, receipt]
+    description: Currency labels should agree when both documents provide them.
+
+  - id: IR-006
+    type: date_order
+    version: 1
+    severity: low
+    document: invoice
+    earlier: invoice_date
+    later: due_date
+    description: An invoice due date should not fall before its invoice date.
